@@ -1,8 +1,0 @@
-[
-  { "id": "classic", "name": "Классика / Мистика" },
-  { "id": "scifi", "name": "Фантастика" },
-  { "id": "psychology", "name": "Психология" },
-  { "id": "dystopia", "name": "Антиутопия" },
-  { "id": "drama", "name": "Драма / Фантастика" },
-  { "id": "detective", "name": "Детектив" }
-]

@@ -14,7 +14,7 @@ export function BookForm(props: BookFormProps) {
   const [draft, setDraft] = useState<BookDraft>(() => ({ ...props.initialValues }));
   const [error, setError] = useState('');
 
-  // Загрузка справочника жанров по HTTP
+  // Загрузка справочника жанров из Supabase
   const { load, retry } = useGenres();
   const genres = load.status === 'success' ? load.data : [];
   const selectedGenreExists = genres.some((genre) => genre.id === draft.genre);
@@ -132,6 +132,16 @@ export function BookForm(props: BookFormProps) {
               Выбранный ранее жанр недоступен. Выберите другой вариант.
             </p>
           )}
+
+        {load.status === 'success' && (
+          <button
+            type="button"
+            className="btn-cancel"
+            onClick={retry}
+          >
+            Обновить справочник
+          </button>
+        )}
       </div>
 
       <div className="form-group">
