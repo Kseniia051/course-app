@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { BookDraft } from '../types/book';
+import { useGenres } from '../hooks/useGenres';
 
 type BookFormProps = {
   initialValues: BookDraft;
@@ -13,9 +14,20 @@ export function BookForm(props: BookFormProps) {
   const [draft, setDraft] = useState<BookDraft>(() => ({ ...props.initialValues }));
   const [error, setError] = useState('');
 
+  // Загрузка справочника жанров по HTTP
+  const { load, retry } = useGenres();
+  const genres = load.status === 'success' ? load.data : [];
+  const selectedGenreExists = genres.some((genre) => genre.id === draft.genre);
+  const canSave = load.status === 'success' && selectedGenreExists;
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    
+
+    if (!canSave) {
+      setError('Дождитесь справочника и выберите доступный жанр.');
+      return;
+    }
+
     const title = draft.title.trim();
     const author = draft.author.trim();
     const genre = draft.genre.trim();
@@ -70,13 +82,56 @@ export function BookForm(props: BookFormProps) {
 
       <div className="form-group">
         <label htmlFor="book-genre">Жанр *</label>
-        <input
+        <select
           id="book-genre"
-          type="text"
           value={draft.genre}
           required
+          disabled={load.status !== 'success' || genres.length === 0}
           onChange={(e) => setDraft({ ...draft, genre: e.target.value })}
-        />
+        >
+          <option value="">Выберите жанр</option>
+          {draft.genre !== '' && !selectedGenreExists && (
+            <option value={draft.genre} disabled>
+              Текущий код: {draft.genre} — выберите доступный жанр
+            </option>
+          )}
+          {genres.map((genre) => (
+            <option key={genre.id} value={genre.id}>
+              {genre.name}
+            </option>
+          ))}
+        </select>
+
+        {load.status === 'loading' && (
+          <p role="status">Загружаем жанры…</p>
+        )}
+
+        {load.status === 'error' && (
+          <div>
+            <p className="error-alert" role="alert">{load.message}</p>
+            <button type="button" className="btn-cancel" onClick={retry}>
+              Повторить
+            </button>
+          </div>
+        )}
+
+        {load.status === 'success' && genres.length === 0 && (
+          <div>
+            <p role="status">Жанров пока нет. Сохранение недоступно.</p>
+            <button type="button" className="btn-cancel" onClick={retry}>
+              Повторить
+            </button>
+          </div>
+        )}
+
+        {load.status === 'success' &&
+          genres.length > 0 &&
+          draft.genre !== '' &&
+          !selectedGenreExists && (
+            <p className="error-alert" role="alert">
+              Выбранный ранее жанр недоступен. Выберите другой вариант.
+            </p>
+          )}
       </div>
 
       <div className="form-group">
@@ -121,8 +176,12 @@ export function BookForm(props: BookFormProps) {
       {error && <p className="error-alert" role="alert">{error}</p>}
 
       <div className="form-actions">
-        <button type="submit" className="btn-save">Сохранить</button>
-        <button type="button" className="btn-cancel" onClick={props.onCancel}>Отмена</button>
+        <button type="submit" className="btn-save" disabled={!canSave}>
+          Сохранить
+        </button>
+        <button type="button" className="btn-cancel" onClick={props.onCancel}>
+          Отмена
+        </button>
       </div>
     </form>
   );
