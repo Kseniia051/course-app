@@ -5,13 +5,14 @@ import type { Book, ReadingStatus } from '../types/book';
 
 type BooksPageProps = {
   books: Book[];
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
 };
 
-export function BooksPage({ books }: BooksPageProps) {
-  // Локальное состояние выбранного фильтра
+export function BooksPage({ books, loading, error, onRetry }: BooksPageProps) {
   const [filterStatus, setFilterStatus] = useState<ReadingStatus | 'all'>('all');
 
-  // Отфильтрованный массив без изменения исходного состояния
   const visibleBooks = books.filter(
     (book) => filterStatus === 'all' || book.status === filterStatus
   );
@@ -23,7 +24,6 @@ export function BooksPage({ books }: BooksPageProps) {
         <Link to="/books/new" className="btn-add">Добавить книгу</Link>
       </div>
 
-      {/* Панель фильтра */}
       <div className="filter-panel">
         <label htmlFor="status-filter">Фильтр по статусу: </label>
         <select
@@ -43,8 +43,16 @@ export function BooksPage({ books }: BooksPageProps) {
         )}
       </div>
 
-      {/* Два пустых состояния */}
-      {books.length === 0 ? (
+      {loading ? (
+        <p role="status">Загружаем ваши книги...</p>
+      ) : error ? (
+        <div className="empty-state">
+          <p className="error-alert" role="alert">{error}</p>
+          <button type="button" className="btn-add" onClick={onRetry}>
+            Повторить загрузку
+          </button>
+        </div>
+      ) : books.length === 0 ? (
         <div className="empty-state">
           <p>На полке пока нет книг.</p>
           <p className="hint">Нажмите «Добавить книгу», чтобы внести первое произведение.</p>

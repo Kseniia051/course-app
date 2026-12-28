@@ -4,13 +4,18 @@ import type { Book, BookDraft } from '../types/book';
 
 type EditBookPageProps = {
   books: Book[];
-  onUpdate: (id: string, draft: BookDraft) => void;
+  loading: boolean;
+  onUpdate: (id: string, draft: BookDraft) => Promise<void>;
 };
 
-export function EditBookPage({ books, onUpdate }: EditBookPageProps) {
+export function EditBookPage({ books, loading, onUpdate }: EditBookPageProps) {
   const { id } = useParams();
   const navigate = useNavigate();
   const book = books.find((item) => item.id === id);
+
+  if (loading && !book) {
+    return <p role="status">Загружаем данные книги...</p>;
+  }
 
   if (!book) {
     return (
@@ -29,18 +34,17 @@ export function EditBookPage({ books, onUpdate }: EditBookPageProps) {
     status: book.status,
     rating: book.rating,
     notes: book.notes,
-    createdAt: book.createdAt
+    createdAt: book.createdAt,
   };
 
   return (
     <section>
       <h2>Редактирование книги</h2>
-      {/* key={book.id} сбрасывает черновик формы при смене id */}
       <BookForm
         key={book.id}
         initialValues={initialValues}
-        onSave={(draft) => {
-          onUpdate(book.id, draft);
+        onSave={async (draft) => {
+          await onUpdate(book.id, draft);
           navigate(`/books/${book.id}`);
         }}
         onCancel={() => navigate(`/books/${book.id}`)}

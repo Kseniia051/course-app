@@ -5,25 +5,26 @@ import { useGenres } from '../hooks/useGenres';
 
 type BookFormProps = {
   initialValues: BookDraft;
-  onSave: (draft: BookDraft) => void;
+  onSave: (draft: BookDraft) => Promise<void>;
   onCancel: () => void;
 };
 
 export function BookForm(props: BookFormProps) {
-  // Локальный черновик формы изолирован от общего состояния приложения
   const [draft, setDraft] = useState<BookDraft>(() => ({ ...props.initialValues }));
   const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [pending, setPending] = useState(false);
 
-  // Загрузка справочника жанров из Supabase
   const { load, retry } = useGenres();
   const genres = load.status === 'success' ? load.data : [];
   const selectedGenreExists = genres.some((genre) => genre.id === draft.genre);
-  const canSave = load.status === 'success' && selectedGenreExists;
+  const canSave = load.status === 'success' && selectedGenreExists && !pending;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
 
-    if (!canSave) {
+    if (load.status !== 'success' || !selectedGenreExists) {
       setError('Дождитесь справочника и выберите доступный жанр.');
       return;
     }
@@ -32,7 +33,6 @@ export function BookForm(props: BookFormProps) {
     const author = draft.author.trim();
     const genre = draft.genre.trim();
 
-    // Валидация полей
     if (title.length < 3 || title.length > 100) {
       setError('Название книги должно содержать от 3 до 100 символов.');
       return;
@@ -46,14 +46,24 @@ export function BookForm(props: BookFormProps) {
       return;
     }
 
-    // Предметное ограничение темы ЛР 3: если книга прочитана, у неё должна быть оценка от 1 до 5
     if (draft.status === 'completed' && (draft.rating < 1 || draft.rating > 5)) {
       setError('Для прочитанной книги необходимо выставить оценку от 1 до 5 ⭐.');
       return;
     }
 
     setError('');
-    props.onSave({ ...draft, title, author, genre });
+    setSubmitError('');
+    setPending(true);
+
+    try {
+      await props.onSave({ ...draft, title, author, genre });
+    } catch (err: unknown) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Не удалось сохранить запись.'
+      );
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -64,6 +74,7 @@ export function BookForm(props: BookFormProps) {
           id="book-title"
           type="text"
           value={draft.title}
+          disabled={pending}
           required
           onChange={(e) => setDraft({ ...draft, title: e.target.value })}
         />
@@ -75,6 +86,7 @@ export function BookForm(props: BookFormProps) {
           id="book-author"
           type="text"
           value={draft.author}
+          disabled={pending}
           required
           onChange={(e) => setDraft({ ...draft, author: e.target.value })}
         />
@@ -86,7 +98,7 @@ export function BookForm(props: BookFormProps) {
           id="book-genre"
           value={draft.genre}
           required
-          disabled={load.status !== 'success' || genres.length === 0}
+          disabled={load.status !== 'success' || genres.length === 0 || pending}
           onChange={(e) => setDraft({ ...draft, genre: e.target.value })}
         >
           <option value="">Выберите жанр</option>
@@ -102,14 +114,12 @@ export function BookForm(props: BookFormProps) {
           ))}
         </select>
 
-        {load.status === 'loading' && (
-          <p role="status">Загружаем жанры…</p>
-        )}
+        {load.status === 'loading' && <p role="status">Загружаем жанры…</p>}
 
         {load.status === 'error' && (
           <div>
             <p className="error-alert" role="alert">{load.message}</p>
-            <button type="button" className="btn-cancel" onClick={retry}>
+            <button type="button" className="btn-cancel" onClick={retry} disabled={pending}>
               Повторить
             </button>
           </div>
@@ -118,7 +128,7 @@ export function BookForm(props: BookFormProps) {
         {load.status === 'success' && genres.length === 0 && (
           <div>
             <p role="status">Жанров пока нет. Сохранение недоступно.</p>
-            <button type="button" className="btn-cancel" onClick={retry}>
+            <button type="button" className="btn-cancel" onClick={retry} disabled={pending}>
               Повторить
             </button>
           </div>
@@ -138,6 +148,7 @@ export function BookForm(props: BookFormProps) {
             type="button"
             className="btn-cancel"
             onClick={retry}
+            disabled={pending}
           >
             Обновить справочник
           </button>
@@ -149,7 +160,10 @@ export function BookForm(props: BookFormProps) {
         <select
           id="book-status"
           value={draft.status}
-          onChange={(e) => setDraft({ ...draft, status: e.target.value as BookDraft['status'] })}
+          disabled={pending}
+          onChange={(e) =>
+            setDraft({ ...draft, status: e.target.value as BookDraft['status'] })
+          }
         >
           <option value="to_read">Хочу прочитать</option>
           <option value="reading">Читаю сейчас</option>
@@ -162,6 +176,7 @@ export function BookForm(props: BookFormProps) {
         <select
           id="book-rating"
           value={draft.rating}
+          disabled={pending}
           onChange={(e) => setDraft({ ...draft, rating: Number(e.target.value) })}
         >
           <option value={0}>Без оценки</option>
@@ -178,18 +193,25 @@ export function BookForm(props: BookFormProps) {
         <textarea
           id="book-notes"
           value={draft.notes}
+          disabled={pending}
           rows={4}
           onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
         />
       </div>
 
       {error && <p className="error-alert" role="alert">{error}</p>}
+      {submitError && <p className="error-alert" role="alert">{submitError}</p>}
 
       <div className="form-actions">
         <button type="submit" className="btn-save" disabled={!canSave}>
-          Сохранить
+          {pending ? 'Сохранение...' : 'Сохранить'}
         </button>
-        <button type="button" className="btn-cancel" onClick={props.onCancel}>
+        <button
+          type="button"
+          className="btn-cancel"
+          disabled={pending}
+          onClick={props.onCancel}
+        >
           Отмена
         </button>
       </div>

@@ -1,4 +1,4 @@
--- 1. Справочник жанров
+--Справочник жанров
 create table public.genres (
   id text primary key,
   name text not null unique,
@@ -8,7 +8,7 @@ create table public.genres (
     check (name = btrim(name) and name <> '')
 );
 
--- 2. Основная таблица книг (закрыта до ЛР 6)
+--Основная таблица книг
 create table public.books (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -32,7 +32,7 @@ create table public.books (
     check (status <> 'completed' or rating between 1 and 5)
 );
 
--- 3. Включаем защиту RLS и настраиваем права
+--Защита RLS и настраиваемые права
 alter table public.genres enable row level security;
 alter table public.books enable row level security;
 
