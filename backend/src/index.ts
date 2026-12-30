@@ -12,13 +12,35 @@ import {
 import type { SummaryBook, SummaryStatusFilter } from './summary.js';
 
 const app = express();
-const port = Number(process.env.PORT ?? 3000);
-const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
+
+const rawPort = process.env.PORT ?? '3000';
+const port = Number(rawPort);
+if (!Number.isInteger(port) || port < 1) {
+  throw new Error('PORT must be a positive integer');
+}
+const host = process.env.HOST ?? '0.0.0.0';
+
+const rawOrigins = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
+const allowedOrigins = rawOrigins
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 app.use(
   cors({
-    origin: frontendOrigin,
-    methods: ['GET', 'POST'],
+    origin: (origin, callback) => {
+      // Разрешаем запросы без Origin (например, curl или health-check платформы)
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new HttpError(403, 'CORS_FORBIDDEN', 'Origin не разрешён политикой CORS'));
+    },
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
@@ -147,6 +169,6 @@ app.use(
   }
 );
 
-app.listen(port, () => {
-  console.log(`API: http://localhost:${port}`);
+app.listen(port, host, () => {
+  console.log(`API is listening on http://${host}:${port}`);
 });

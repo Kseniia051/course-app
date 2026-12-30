@@ -1,16 +1,37 @@
 import express from 'express';
 import cors from 'cors';
-import { calculateBookSummary, HttpError, parseSummaryBody, } from './summary.js';
+import { requireUser } from './authMiddleware.js';
+import { createUserClient, mapSupabaseError } from './supabase.js';
+import { calculateBookSummary, HttpError, parseCreateBook, parseSummaryFilter, } from './summary.js';
 const app = express();
-const port = Number(process.env.PORT ?? 3000);
-const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
+const rawPort = process.env.PORT ?? '3000';
+const port = Number(rawPort);
+if (!Number.isInteger(port) || port < 1) {
+    throw new Error('PORT must be a positive integer');
+}
+const host = process.env.HOST ?? '0.0.0.0';
+const rawOrigins = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
+const allowedOrigins = rawOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 app.use(cors({
-    origin: frontendOrigin,
-    methods: ['GET', 'POST'],
-    allowedHeaders: ['Content-Type'],
+    origin: (origin, callback) => {
+        // Разрешаем запросы без Origin (например, curl или health-check платформы)
+        if (!origin) {
+            callback(null, true);
+            return;
+        }
+        if (allowedOrigins.includes(origin)) {
+            callback(null, true);
+            return;
+        }
+        callback(new HttpError(403, 'CORS_FORBIDDEN', 'Origin не разрешён политикой CORS'));
+    },
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '100kb' }));
-// Перехват битого JSON от express.json как ошибка 400
 app.use((error, _request, _response, next) => {
     if (error instanceof SyntaxError && 'body' in error) {
         next(new HttpError(400, 'VALIDATION_ERROR', 'Некорректный формат JSON'));
@@ -18,28 +39,76 @@ app.use((error, _request, _response, next) => {
     }
     next(error);
 });
+const bookColumns = 'id, owner_id, genre_id, title, author, status, rating, notes, created_at, genres(id, name)';
+async function loadAllBooksForSummary(token, statusFilter) {
+    const supabase = createUserClient(token);
+    const pageSize = 500;
+    const result = [];
+    for (let from = 0;; from += pageSize) {
+        let query = supabase
+            .from('books')
+            .select('status, rating')
+            .order('created_at', { ascending: false })
+            .range(from, from + pageSize - 1);
+        if (statusFilter !== 'all') {
+            query = query.eq('status', statusFilter);
+        }
+        const { data, error } = await query;
+        if (error) {
+            throw mapSupabaseError(error);
+        }
+        const page = (data ?? []);
+        result.push(...page);
+        if (page.length < pageSize) {
+            return result;
+        }
+    }
+}
 app.get('/api/health', (_request, response) => {
     response.status(200).json({ status: 'ok' });
 });
-app.post('/api/summary/:kind', (request, response) => {
-    if (request.params.kind !== 'books') {
-        throw new HttpError(404, 'NOT_FOUND', 'Вид сводки не найден');
+app.post('/api/books', requireUser, async (request, response) => {
+    const input = parseCreateBook(request.body);
+    const { token, userId } = response.locals.auth;
+    const supabase = createUserClient(token);
+    const { data, error } = await supabase
+        .from('books')
+        .insert({
+        owner_id: userId,
+        genre_id: input.genreId,
+        title: input.title,
+        author: input.author,
+        status: input.status,
+        rating: input.rating,
+        notes: input.notes,
+    })
+        .select(bookColumns)
+        .single();
+    if (error) {
+        throw mapSupabaseError(error);
     }
-    const items = parseSummaryBody(request.body);
+    response.status(201).json({ data });
+});
+app.get('/api/summary', requireUser, async (request, response) => {
+    const statusFilter = parseSummaryFilter(request.query);
+    const { token } = response.locals.auth;
+    const items = await loadAllBooksForSummary(token, statusFilter);
     const data = calculateBookSummary(items);
     response.status(200).json({ data });
 });
-// Обработчик неизвестных маршрутов (404)
 app.use((_request, response) => {
     response.status(404).json({
         error: { code: 'NOT_FOUND', message: 'Маршрут не найден' },
     });
 });
-// Общий обработчик ошибок (400 / 500)
 app.use((error, _request, response, _next) => {
     if (error instanceof HttpError) {
         response.status(error.status).json({
-            error: { code: error.code, message: error.message },
+            error: {
+                code: error.code,
+                message: error.message,
+                ...(error.fields ? { fields: error.fields } : {}),
+            },
         });
         return;
     }
@@ -48,6 +117,6 @@ app.use((error, _request, response, _next) => {
         error: { code: 'INTERNAL_ERROR', message: 'Ошибка сервера' },
     });
 });
-app.listen(port, () => {
-    console.log(`API: http://localhost:${port}`);
+app.listen(port, host, () => {
+    console.log(`API is listening on http://${host}:${port}`);
 });
