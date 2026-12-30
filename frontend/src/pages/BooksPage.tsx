@@ -9,6 +9,7 @@ import type { Book } from '../types/book';
 
 type BooksPageProps = {
   books: Book[];
+  accessToken: string;
   filters: BookFilters;
   onApplyFilters: (filters: BookFilters) => void;
   loading: boolean;
@@ -18,6 +19,7 @@ type BooksPageProps = {
 
 export function BooksPage({
   books,
+  accessToken,
   filters,
   onApplyFilters,
   loading,
@@ -46,8 +48,14 @@ export function BooksPage({
         onApply={onApplyFilters}
       />
 
-    {!loading && !error && <BookSummaryCard books={books} />}
-    
+      {!loading && !error && (
+        <BookSummaryCard
+          books={books}
+          accessToken={accessToken}
+          statusFilter={filters.status}
+        />
+      )}
+
       {loading ? (
         <p role="status">Загружаем ваши книги...</p>
       ) : error ? (

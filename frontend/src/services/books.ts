@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { apiFetch } from '../lib/apiClient';
 import type { Book, BookDraft } from '../types/book';
 
 export type BookFilters = {
@@ -85,18 +86,24 @@ export async function getBooks(
   return data.map(fromRow);
 }
 
-export async function createBook(draft: BookDraft): Promise<Book> {
-  const { data, error } = await supabase
-    .from('books')
-    .insert(toWrite(draft))
-    .select(bookColumns)
-    .single()
-    .overrideTypes<BookRow, { merge: false }>();
+// Создание книги через собственный Node API (React -> Node -> Supabase)
+export async function createBook(
+  draft: BookDraft,
+  accessToken: string
+): Promise<Book> {
+  const row = await apiFetch<BookRow>('/api/books', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      title: draft.title.trim(),
+      author: draft.author.trim(),
+      genre: draft.genre,
+      status: draft.status,
+      rating: draft.rating,
+      notes: draft.notes,
+    }),
+  });
 
-  if (error) {
-    throw new Error(`Не удалось добавить книгу: ${error.message}`);
-  }
-  return fromRow(data);
+  return fromRow(row);
 }
 
 export async function updateBook(id: string, draft: BookDraft): Promise<void> {

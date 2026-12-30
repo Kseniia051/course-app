@@ -1,10 +1,15 @@
 import express from 'express';
 import cors from 'cors';
+import { requireUser } from './authMiddleware.js';
+import type { RequestAuth } from './authMiddleware.js';
+import { createUserClient, mapSupabaseError } from './supabase.js';
 import {
   calculateBookSummary,
   HttpError,
-  parseSummaryBody,
+  parseCreateBook,
+  parseSummaryFilter,
 } from './summary.js';
+import type { SummaryBook, SummaryStatusFilter } from './summary.js';
 
 const app = express();
 const port = Number(process.env.PORT ?? 3000);
@@ -14,13 +19,12 @@ app.use(
   cors({
     origin: frontendOrigin,
     methods: ['GET', 'POST'],
-    allowedHeaders: ['Content-Type'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
 
 app.use(express.json({ limit: '100kb' }));
 
-// Перехват битого JSON от express.json как ошибка 400
 app.use(
   (
     error: unknown,
@@ -36,28 +40,88 @@ app.use(
   }
 );
 
+const bookColumns =
+  'id, owner_id, genre_id, title, author, status, rating, notes, created_at, genres(id, name)';
+
+async function loadAllBooksForSummary(
+  token: string,
+  statusFilter: SummaryStatusFilter
+): Promise<SummaryBook[]> {
+  const supabase = createUserClient(token);
+  const pageSize = 500;
+  const result: SummaryBook[] = [];
+
+  for (let from = 0; ; from += pageSize) {
+    let query = supabase
+      .from('books')
+      .select('status, rating')
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
+
+    if (statusFilter !== 'all') {
+      query = query.eq('status', statusFilter);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw mapSupabaseError(error);
+    }
+
+    const page = (data ?? []) as SummaryBook[];
+    result.push(...page);
+
+    if (page.length < pageSize) {
+      return result;
+    }
+  }
+}
+
 app.get('/api/health', (_request, response) => {
   response.status(200).json({ status: 'ok' });
 });
 
-app.post('/api/summary/:kind', (request, response) => {
-  if (request.params.kind !== 'books') {
-    throw new HttpError(404, 'NOT_FOUND', 'Вид сводки не найден');
+app.post('/api/books', requireUser, async (request, response) => {
+  const input = parseCreateBook(request.body);
+  const { token, userId } = response.locals.auth as RequestAuth;
+  const supabase = createUserClient(token);
+
+  const { data, error } = await supabase
+    .from('books')
+    .insert({
+      owner_id: userId,
+      genre_id: input.genreId,
+      title: input.title,
+      author: input.author,
+      status: input.status,
+      rating: input.rating,
+      notes: input.notes,
+    })
+    .select(bookColumns)
+    .single();
+
+  if (error) {
+    throw mapSupabaseError(error);
   }
 
-  const items = parseSummaryBody(request.body);
+  response.status(201).json({ data });
+});
+
+app.get('/api/summary', requireUser, async (request, response) => {
+  const statusFilter = parseSummaryFilter(request.query);
+  const { token } = response.locals.auth as RequestAuth;
+
+  const items = await loadAllBooksForSummary(token, statusFilter);
   const data = calculateBookSummary(items);
+
   response.status(200).json({ data });
 });
 
-// Обработчик неизвестных маршрутов (404)
 app.use((_request, response) => {
   response.status(404).json({
     error: { code: 'NOT_FOUND', message: 'Маршрут не найден' },
   });
 });
 
-// Общий обработчик ошибок (400 / 500)
 app.use(
   (
     error: unknown,
@@ -67,7 +131,11 @@ app.use(
   ) => {
     if (error instanceof HttpError) {
       response.status(error.status).json({
-        error: { code: error.code, message: error.message },
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.fields ? { fields: error.fields } : {}),
+        },
       });
       return;
     }

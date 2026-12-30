@@ -23,6 +23,8 @@ import './App.css';
 export default function App() {
   const auth = useAuth();
   const userId = auth.status === 'authenticated' ? auth.session.user.id : null;
+  const accessToken =
+    auth.status === 'authenticated' ? auth.session.access_token : '';
 
   const [books, setBooks] = useState<Book[]>([]);
   const [appliedFilters, setAppliedFilters] = useState<BookFilters>(emptyBookFilters);
@@ -59,7 +61,10 @@ export default function App() {
   }, [userId, loadBooks]);
 
   async function handleCreateBook(draft: BookDraft): Promise<string> {
-    const created = await createBookApi(draft);
+    if (!accessToken) {
+      throw new Error('Сессия истекла. Пожалуйста, войдите снова.');
+    }
+    const created = await createBookApi(draft, accessToken);
     await loadBooks();
     return created.id;
   }
@@ -86,6 +91,7 @@ export default function App() {
             element={
               <BooksPage
                 books={books}
+                accessToken={accessToken}
                 filters={appliedFilters}
                 onApplyFilters={setAppliedFilters}
                 loading={loading}

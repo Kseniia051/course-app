@@ -1,29 +1,35 @@
 import { useEffect, useState } from 'react';
 import { getBookSummary } from '../services/summary';
 import type { BookSummary } from '../services/summary';
-import type { Book } from '../types/book';
+import type { Book, ReadingStatus } from '../types/book';
 
 type BookSummaryCardProps = {
   books: Book[];
+  accessToken: string;
+  statusFilter: 'all' | ReadingStatus;
 };
 
-export function BookSummaryCard({ books }: BookSummaryCardProps) {
+export function BookSummaryCard({
+  books,
+  accessToken,
+  statusFilter,
+}: BookSummaryCardProps) {
   const [summary, setSummary] = useState<BookSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-
+  // Сбрасываем старую сводку при изменении списка книг или фильтра статуса
   useEffect(() => {
     setSummary(null);
     setError('');
-  }, [books]);
+  }, [books, statusFilter]);
 
   async function handleCalculate() {
     if (loading) return;
     setLoading(true);
     setError('');
     try {
-      const result = await getBookSummary(books);
+      const result = await getBookSummary(accessToken, statusFilter);
       setSummary(result);
     } catch (err: unknown) {
       setError(
@@ -55,7 +61,7 @@ export function BookSummaryCard({ books }: BookSummaryCardProps) {
           gap: '8px',
         }}
       >
-        <h3 style={{ margin: 0 }}>Сводка по библиотеке</h3>
+        <h3 style={{ margin: 0 }}>Сводка по базе данных (Node → Supabase)</h3>
         <button
           type="button"
           className="btn-add"
@@ -66,7 +72,11 @@ export function BookSummaryCard({ books }: BookSummaryCardProps) {
         </button>
       </div>
 
-      {loading && <p role="status" style={{ margin: 0 }}>Выполняем расчёт на сервере...</p>}
+      {loading && (
+        <p role="status" style={{ margin: 0 }}>
+          Загружаем сводку из базы через сервер...
+        </p>
+      )}
 
       {error && (
         <p className="error-alert" role="alert" style={{ margin: 0 }}>
@@ -76,13 +86,13 @@ export function BookSummaryCard({ books }: BookSummaryCardProps) {
 
       {!loading && !error && !summary && (
         <p style={{ margin: 0, color: '#666' }}>
-          Нажмите «Рассчитать», чтобы получить статистику по текущему списку книг.
+          Нажмите «Рассчитать», чтобы получить статистику из базы данных.
         </p>
       )}
 
       {!loading && !error && summary && (
         <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-          <span><strong>Всего книг в выборке:</strong> {summary.total}</span>
+          <span><strong>Всего книг в БД:</strong> {summary.total}</span>
           <span><strong>Прочитано:</strong> {summary.completed}</span>
           <span>
             <strong>Средняя оценка:</strong>{' '}
