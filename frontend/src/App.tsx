@@ -14,7 +14,9 @@ import {
   createBook as createBookApi,
   updateBook as updateBookApi,
   deleteBook as deleteBookApi,
+  emptyBookFilters,
 } from './services/books';
+import type { BookFilters } from './services/books';
 import type { Book, BookDraft } from './types/book';
 import './App.css';
 
@@ -23,6 +25,7 @@ export default function App() {
   const userId = auth.status === 'authenticated' ? auth.session.user.id : null;
 
   const [books, setBooks] = useState<Book[]>([]);
+  const [appliedFilters, setAppliedFilters] = useState<BookFilters>(emptyBookFilters);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
@@ -31,7 +34,7 @@ export default function App() {
     setLoading(true);
     setLoadError('');
     try {
-      const data = await getBooks();
+      const data = await getBooks(appliedFilters);
       setBooks(data);
     } catch (err: unknown) {
       setLoadError(
@@ -40,11 +43,12 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, appliedFilters]);
 
   useEffect(() => {
     if (!userId) {
       setBooks([]);
+      setAppliedFilters(emptyBookFilters);
       setLoading(false);
       setLoadError('');
       return;
@@ -82,6 +86,8 @@ export default function App() {
             element={
               <BooksPage
                 books={books}
+                filters={appliedFilters}
+                onApplyFilters={setAppliedFilters}
                 loading={loading}
                 error={loadError}
                 onRetry={loadBooks}

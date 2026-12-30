@@ -76,7 +76,7 @@ export function BookDetailsPage({ books, loading, onDelete }: BookDetailsPagePro
 
       <div className="details-grid">
         <p><strong>Автор:</strong> {book.author}</p>
-        <p><strong>Жанр:</strong> {book.genre}</p>
+        <p><strong>Жанр:</strong> {book.genreName}</p>
         <p><strong>Оценка:</strong> {book.rating > 0 ? `${book.rating}/5 ⭐` : 'Без оценки'}</p>
         <p><strong>Дата добавления:</strong> {book.createdAt}</p>
       </div>
@@ -90,3 +90,4 @@ export function BookDetailsPage({ books, loading, onDelete }: BookDetailsPagePro
     </section>
   );
 }
+

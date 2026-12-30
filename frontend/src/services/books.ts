@@ -1,6 +1,18 @@
 import { supabase } from '../lib/supabase';
 import type { Book, BookDraft } from '../types/book';
 
+export type BookFilters = {
+  query: string;
+  status: 'all' | Book['status'];
+  genreId: 'all' | string;
+};
+
+export const emptyBookFilters: BookFilters = {
+  query: '',
+  status: 'all',
+  genreId: 'all',
+};
+
 type BookRow = {
   id: string;
   owner_id: string;
@@ -11,17 +23,23 @@ type BookRow = {
   rating: number;
   notes: string;
   created_at: string;
+  genres: { id: string; name: string } | null;
 };
 
 const bookColumns =
-  'id, owner_id, genre_id, title, author, status, rating, notes, created_at';
+  'id, owner_id, genre_id, title, author, status, rating, notes, created_at, genres(id, name)';
 
 function fromRow(row: BookRow): Book {
+  if (!row.genres) {
+    throw new Error(`Несогласованные данные: не найден жанр для книги «${row.title}».`);
+  }
+
   return {
     id: row.id,
     title: row.title,
     author: row.author,
     genre: row.genre_id,
+    genreName: row.genres.name,
     status: row.status,
     rating: row.rating,
     notes: row.notes,
@@ -40,12 +58,26 @@ function toWrite(draft: BookDraft) {
   };
 }
 
-export async function getBooks(): Promise<Book[]> {
-  const { data, error } = await supabase
+export async function getBooks(
+  filters: BookFilters = emptyBookFilters
+): Promise<Book[]> {
+  let request = supabase
     .from('books')
     .select(bookColumns)
-    .order('created_at', { ascending: false })
-    .overrideTypes<BookRow[], { merge: false }>();
+    .order('created_at', { ascending: false });
+
+  const query = filters.query.trim();
+  if (query) {
+    request = request.ilike('title', `%${query}%`);
+  }
+  if (filters.status !== 'all') {
+    request = request.eq('status', filters.status);
+  }
+  if (filters.genreId !== 'all') {
+    request = request.eq('genre_id', filters.genreId);
+  }
+
+  const { data, error } = await request.overrideTypes<BookRow[], { merge: false }>();
 
   if (error) {
     throw new Error(`Не удалось загрузить книги: ${error.message}`);

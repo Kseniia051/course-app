@@ -5,10 +5,11 @@ export type Book = {
   title: string;
   author: string;
   genre: string;
+  genreName: string;
   status: ReadingStatus;
-  rating: number; // Оценка от 1 до 5
+  rating: number;
   notes: string;
   createdAt: string;
 };
-// Тип для черновика формы — все поля книги, кроме автоматически генерируемого id
-export type BookDraft = Omit<Book, 'id'>;
+
+export type BookDraft = Omit<Book, 'id' | 'genreName'>;
